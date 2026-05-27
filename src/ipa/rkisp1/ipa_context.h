@@ -9,6 +9,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 
 #include <linux/rkisp1-config.h>
 
@@ -72,6 +73,12 @@ struct IPASessionConfiguration {
 		utils::Duration lineDuration;
 		Size size;
 	} sensor;
+
+	struct {
+		int32_t minFocusPosition;
+		int32_t maxFocusPosition;
+		bool present;
+	} lens;
 
 	bool raw;
 	uint32_t paramFormat;
@@ -151,6 +158,11 @@ struct IPAActiveState {
 	struct {
 		bool enabled;
 	} lsc;
+
+	struct {
+		int32_t lensPosition;
+		bool applyLensCtrls;
+	} af;
 };
 
 struct IPAFrameContext : public FrameContext {

@@ -11,6 +11,7 @@ import "include/libcamera/ipa/core.mojom";
 struct IPAConfigInfo {
 	libcamera.IPACameraSensorInfo sensorInfo;
 	libcamera.ControlInfoMap sensorControls;
+	libcamera.ControlInfoMap lensControls;
 	uint32 paramFormat;
 };
 
@@ -38,6 +39,7 @@ interface IPARkISP1Interface {
 
 interface IPARkISP1EventInterface {
 	paramsComputed(uint32 frame, uint32 bytesused);
-	setSensorControls(uint32 frame, libcamera.ControlList sensorControls);
+	setSensorControls(uint32 frame, libcamera.ControlList sensorControls,
+			  libcamera.ControlList lensControls);
 	metadataReady(uint32 frame, libcamera.ControlList metadata);
 };

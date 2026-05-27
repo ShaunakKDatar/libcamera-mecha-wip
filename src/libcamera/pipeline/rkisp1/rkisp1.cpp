@@ -15,6 +15,7 @@
 
 #include <linux/media-bus-format.h>
 #include <linux/rkisp1-config.h>
+#include <linux/v4l2-controls.h>
 
 #include <libcamera/base/file.h>
 #include <libcamera/base/log.h>
@@ -34,6 +35,7 @@
 #include <libcamera/ipa/rkisp1_ipa_proxy.h>
 
 #include "libcamera/internal/camera.h"
+#include "libcamera/internal/camera_lens.h"
 #include "libcamera/internal/camera_sensor.h"
 #include "libcamera/internal/camera_sensor_properties.h"
 #include "libcamera/internal/converter/converter_dw100.h"
@@ -132,7 +134,8 @@ public:
 private:
 	void paramsComputed(unsigned int frame, unsigned int bytesused);
 	void setSensorControls(unsigned int frame,
-			       const ControlList &sensorControls);
+			       const ControlList &sensorControls,
+			       const ControlList &lensControls);
 
 	void metadataReady(unsigned int frame, const ControlList &metadata);
 	int loadTuningFile(const std::string &file);
@@ -501,9 +504,20 @@ void RkISP1CameraData::paramsComputed(unsigned int frame, unsigned int bytesused
 }
 
 void RkISP1CameraData::setSensorControls([[maybe_unused]] unsigned int frame,
-					 const ControlList &sensorControls)
+					 const ControlList &sensorControls,
+					 const ControlList &lensControls)
 {
 	delayedCtrls_->push(sensorControls);
+
+	CameraLens *lens = sensor_->focusLens();
+	if (!lens)
+		return;
+
+	if (!lensControls.contains(V4L2_CID_FOCUS_ABSOLUTE))
+		return;
+
+	const ControlValue &focusValue = lensControls.get(V4L2_CID_FOCUS_ABSOLUTE);
+	lens->setFocusPosition(focusValue.get<int32_t>());
 }
 
 void RkISP1CameraData::metadataReady(unsigned int frame, const ControlList &metadata)
@@ -1108,9 +1122,14 @@ int PipelineHandlerRkISP1::configure(Camera *camera, CameraConfiguration *c)
 		return ret;
 
 	/* Inform IPA of stream configuration and sensor controls. */
-	ipa::rkisp1::IPAConfigInfo ipaConfig{ sensorInfo,
-					      data->sensor_->controls(),
-					      paramFormat.fourcc };
+	ipa::rkisp1::IPAConfigInfo ipaConfig;
+	ipaConfig.sensorInfo = sensorInfo;
+	ipaConfig.sensorControls = data->sensor_->controls();
+	ipaConfig.paramFormat = paramFormat.fourcc;
+
+	CameraLens *lens = data->sensor_->focusLens();
+	if (lens)
+		ipaConfig.lensControls = lens->controls();
 
 	ret = data->ipa_->configure(ipaConfig, streamConfig, &data->ipaControls_);
 	if (ret) {

@@ -83,6 +83,7 @@ private:
 	std::map<unsigned int, MappedFrameBuffer> mappedBuffers_;
 
 	ControlInfoMap sensorControls_;
+	ControlInfoMap lensControls_;
 
 	/* Local parameter storage */
 	struct IPAContext context_;
@@ -228,6 +229,7 @@ int IPARkISP1::configure(const IPAConfigInfo &ipaConfig,
 			 ControlInfoMap *ipaControls)
 {
 	sensorControls_ = ipaConfig.sensorControls;
+	lensControls_ = ipaConfig.lensControls;
 
 	const auto itExp = sensorControls_.find(V4L2_CID_EXPOSURE);
 	int32_t minExposure = itExp->second.min().get<int32_t>();
@@ -247,6 +249,19 @@ int IPARkISP1::configure(const IPAConfigInfo &ipaConfig,
 	context_.frameContexts.clear();
 
 	context_.configuration.paramFormat = ipaConfig.paramFormat;
+
+	const auto itFocus = lensControls_.find(V4L2_CID_FOCUS_ABSOLUTE);
+	if (itFocus != lensControls_.end()) {
+		context_.configuration.lens.present = true;
+		context_.configuration.lens.minFocusPosition =
+			itFocus->second.min().get<int32_t>();
+		context_.configuration.lens.maxFocusPosition =
+			itFocus->second.max().get<int32_t>();
+		LOG(IPARkISP1, Debug)
+			<< "Lens present, focus range: ["
+			<< context_.configuration.lens.minFocusPosition
+			<< ", " << context_.configuration.lens.maxFocusPosition << "]";
+	}
 
 	const IPACameraSensorInfo &info = ipaConfig.sensorInfo;
 	const ControlInfo vBlank = sensorControls_.find(V4L2_CID_VBLANK)->second;
@@ -467,7 +482,17 @@ void IPARkISP1::setControls(unsigned int frame)
 	ctrls.set(V4L2_CID_ANALOGUE_GAIN, static_cast<int32_t>(gain));
 	ctrls.set(V4L2_CID_VBLANK, static_cast<int32_t>(vblank));
 
-	setSensorControls.emit(frame, ctrls);
+	ControlList lensCtrls;
+	if (context_.configuration.lens.present) {
+		lensCtrls = ControlList(lensControls_);
+		if (context_.activeState.af.applyLensCtrls) {
+			lensCtrls.set(V4L2_CID_FOCUS_ABSOLUTE,
+				      context_.activeState.af.lensPosition);
+			context_.activeState.af.applyLensCtrls = false;
+		}
+	}
+
+	setSensorControls.emit(frame, ctrls, lensCtrls);
 }
 
 } /* namespace ipa::rkisp1 */
