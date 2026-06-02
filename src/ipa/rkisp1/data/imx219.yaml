@@ -6,6 +6,14 @@ algorithms:
   - Agc:
   - Awb:
   - BlackLevelCorrection:
+  - Af:
+      coarse-step: 32         # VCM DAC steps per coarse-scan sample
+      fine-step: 8            # VCM DAC steps per fine-scan sample
+      fine-range: 8           # percent of full travel scanned in the fine phase
+      max-change: 0.5         # sharpness drop that triggers a continuous re-scan
+      lens-settle-ms: 120     # delay after a lens move before reading stats
+      initial-settle-ms: 300  # delay after a reset before the first sample
+      afm-windows: 3          # AFM windows the ROI is split into (1..3, HW max 3)
   - LensShadingCorrection:
       x-size: [ 0.0625, 0.0625, 0.0625, 0.0625, 0.0625, 0.0625, 0.0625, 0.0625 ]
       y-size: [ 0.0625, 0.0625, 0.0625, 0.0625, 0.0625, 0.0625, 0.0625, 0.0625 ]
