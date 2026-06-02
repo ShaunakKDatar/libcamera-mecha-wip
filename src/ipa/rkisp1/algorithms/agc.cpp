@@ -158,6 +158,18 @@ int Agc::init(IPAContext &context, const ValueNode &tuningData)
 	/* \todo Move this to the Camera class */
 	context.ctrlMap[&controls::AeEnable] = ControlInfo(false, true, true);
 	context.ctrlMap[&controls::ExposureValue] = ControlInfo(-8.0f, 8.0f, 0.0f);
+	/*
+	 * Flicker avoidance. Only FlickerOff and FlickerManual are supported;
+	 * FlickerAuto (period detection) is not implemented.
+	 */
+	context.ctrlMap[&controls::AeFlickerMode] =
+		ControlInfo({ { ControlValue(controls::FlickerOff),
+				ControlValue(controls::FlickerManual) } },
+			    ControlValue(controls::FlickerOff));
+	context.ctrlMap[&controls::AeFlickerPeriod] =
+		ControlInfo(100, 1000000, 10000);
+	flickerMode_ = controls::FlickerOff;
+	flickerPeriod_ = 0s;
 	context.ctrlMap.merge(controls());
 
 	return 0;
@@ -317,6 +329,14 @@ void Agc::queueRequest(IPAContext &context,
 	if (exposureValue)
 		agc.exposureValue = *exposureValue;
 	frameContext.agc.exposureValue = agc.exposureValue;
+
+	/* Flicker avoidance mode and period; applied in process(). */
+	const auto &flickerMode = controls.get(controls::AeFlickerMode);
+	if (flickerMode)
+		flickerMode_ = *flickerMode;
+	const auto &flickerPeriod = controls.get(controls::AeFlickerPeriod);
+	if (flickerPeriod)
+		flickerPeriod_ = std::chrono::microseconds(*flickerPeriod);
 
 	const auto &frameDurationLimits = controls.get(controls::FrameDurationLimits);
 	if (frameDurationLimits) {
@@ -631,6 +651,26 @@ void Agc::process(IPAContext &context, [[maybe_unused]] const uint32_t frame,
 		<< "Divided up exposure time, analogue gain, quantization gain"
 		<< " and digital gain are " << newExposureTime << ", " << aGain
 		<< ", " << qGain << " and " << dGain;
+
+	/*
+	 * Flicker avoidance (FlickerManual): quantise the exposure time to an
+	 * integer number of mains periods so banding is hidden, then rebalance
+	 * analogue gain to preserve the total exposure. Only applied in auto
+	 * exposure and when at least one whole period fits the exposure limit.
+	 */
+	if (flickerMode_ == controls::FlickerManual &&
+	    frameContext.agc.autoExposureEnabled &&
+	    flickerPeriod_ > 0s && newExposureTime > 0s) {
+		int64_t maxPeriods = static_cast<int64_t>(maxExposureTime / flickerPeriod_);
+		if (maxPeriods >= 1) {
+			int64_t periods = std::llround(newExposureTime / flickerPeriod_);
+			periods = std::clamp<int64_t>(periods, 1, maxPeriods);
+			utils::Duration quantised = static_cast<double>(periods) * flickerPeriod_;
+			double scale = newExposureTime / quantised;
+			newExposureTime = quantised;
+			aGain = std::clamp(aGain * scale, minAnalogueGain, maxAnalogueGain);
+		}
+	}
 
 	IPAActiveState &activeState = context.activeState;
 	/* Update the estimated exposure and gain. */

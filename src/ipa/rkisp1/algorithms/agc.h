@@ -58,6 +58,10 @@ private:
 	Span<const uint8_t> weights_;
 
 	std::map<int32_t, std::vector<uint8_t>> meteringModes_;
+
+	/* Flicker avoidance (AeFlickerMode / AeFlickerPeriod). */
+	int32_t flickerMode_;
+	utils::Duration flickerPeriod_;
 };
 
 } /* namespace ipa::rkisp1::algorithms */
